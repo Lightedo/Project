@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Eng.Abdulrahman's Project</title>
+
+<!-- Optional libs (jsPDF + QR generator). Keep them, they load from CDN. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+  :root{
+    --bg1:#071026; --bg2:#06102a; --neon:#00e0ff; --glass: rgba(255,255,255,0.06);
+    --card-radius:18px;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial;color:#eaf6fb;background:linear-gradient(120deg,var(--bg1),var(--bg2));overflow:hidden}
+  /* Parallax animated background */
+  .bg {
+    position:fixed;inset:0;z-index:-2;overflow:hidden;
+    background:
+      radial-gradient(circle at 10% 20%, rgba(0,224,255,0.06), transparent 6%),
+      radial-gradient(circle at 80% 80%, rgba(124,58,237,0.04), transparent 8%);
+    animation: bgShift 15s linear infinite;
+    filter: blur(8px) saturate(120%);
+  }
+  @keyframes bgShift { 0%{transform:translateY(0)}50%{transform:translateY(-30px)}100%{transform:translateY(0)} }
+
+  /* App container */
+  .app {
+    height:100vh; display:flex; align-items:center; justify-content:center; padding:18px; box-sizing:border-box;
+  }
+  .frame {
+    width:100%; max-width:420px; height:92vh; border-radius:22px; padding:16px; box-sizing:border-box;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border: 1px solid rgba(255,255,255,0.03);
+    box-shadow: 0 18px 60px rgba(2,6,23,0.7);
+    display:flex; flex-direction:column; position:relative; overflow:hidden;
+    backdrop-filter: blur(6px);
+  }
+
+  /* Header area (iOS-style blur) */
+  header {
+    display:flex; align-items:center; gap:12px; padding:12px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.005));
+    backdrop-filter: blur(8px);
+  }
+  .logo {width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--neon),#7c3aed);display:flex;align-items:center;justify-content:center;font-weight:700}
+  .title {font-size:16px;font-weight:700}
+  .subtitle {font-size:12px;color:#9bb7c4}
+
+  /* pages */
+  .pages {flex:1; position:relative; overflow:hidden; margin-top:12px}
+  .page {
+    position:absolute; inset:0; padding:16px; box-sizing:border-box; border-radius:12px;
+    transform:translateX(110%); opacity:0; transition: transform .45s cubic-bezier(.2,.9,.2,1), opacity .35s ease;
+  }
+  .page.active { transform:translateX(0); opacity:1 }
+  .page.left { transform:translateX(-110%); opacity:0 }
+
+  /* glass card content */
+  .glass {
+    background:var(--glass); padding:14px; border-radius:14px; color:#eaf6fb;
+    backdrop-filter: blur(10px);
+    border:1px solid rgba(255,255,255,0.03);
+  }
+
+  /* Buttons */
+  .btn { display:inline-flex; gap:8px; align-items:center; padding:12px 14px; border-radius:12px; cursor:pointer; user-select:none;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border:1px solid rgba(255,255,255,0.03);
+    color:#eaf6fb; font-weight:600; }
+  .btn.primary { background: linear-gradient(90deg,var(--neon),#7c3aed); color: #012; box-shadow:0 8px 24px rgba(0,224,255,0.06) }
+  .btn:active { transform: translateY(2px) scale(.995) }
+  
+  /* bottom nav */
+  .bottom-nav { height:64px; display:flex; gap:6px; align-items:center; justify-content:space-around;
+    background: linear-gradient(180deg, rgba(2,6,23,0.55), rgba(2,6,23,0.65)); border-top:1px solid rgba(255,255,255,0.02); }
+  .nav-item { color:#8be9ff; font-size:20px; cursor:pointer; padding:8px; border-radius:10px }
+  .nav-item.active { background: rgba(0,224,255,0.08); box-shadow: 0 6px 18px rgba(0,224,255,0.03) }
+
+  /* expand/collapse */
+  .expand { overflow:hidden; transition:max-height .45s ease, opacity .3s ease; max-height:0; opacity:0 }
+  .expand.open { max-height:420px; opacity:1 }
+
+  /* flip card */
+  .flip-area { perspective:1000px; width:100%; max-width:100%; height:120px; margin:12px 0; position:relative }
+  .flip { width:100%; height:100%; transform-style:preserve-3d; transition: transform .8s cubic-bezier(.2,.9,.2,1); position:absolute; top:0; left:0 }
+  .flip.flipped { transform: rotateY(180deg) }
+  .face { position:absolute; inset:0; border-radius:12px; backface-visibility:hidden; display:flex; align-items:center; justify-content:center; font-weight:700 }
+  .front { background: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)); cursor:pointer; color: var(--neon); }
+  .back  { background: linear-gradient(135deg, rgba(0,224,255,0.06), rgba(124,58,237,0.04)); transform:rotateY(180deg); cursor:pointer; }
+
+  /* small UI */
+  .row { display:flex; gap:8px; align-items:center; margin-top:10px }
+  input[type="text"], textarea { 
+    width:100%; padding:10px; border-radius:10px; background:transparent; border:1px solid rgba(255,255,255,0.04); color:#eaf6fb;
+    max-width: 100%; box-sizing: border-box; overflow-wrap: break-word;
+  }
+  textarea { min-height:96px; resize:vertical }
+
+  /* charts (simple) */
+  .chart { width:100%; height:80px; display:flex; gap:10px; align-items:end; margin-top:12px }
+  .bar { flex:1; background:linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02)); border-radius:8px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; padding-bottom:6px; color:#9bdff0; font-weight:700; transition:height .8s cubic-bezier(.2,.9,.2,1) }
+
+  /* theme switch */
+  #themeToggle { padding: 12px; cursor:pointer; border-radius:10px; background:rgba(255,255,255,0.03);
+    user-select: none; display: inline-flex; align-items: center; justify-content: center; font-size: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.03); transition: background-color 0.3s ease;
+  }
+  #themeToggle:hover { background: rgba(0, 224, 255, 0.15); }
+
+  /* modal (QR + PDF options) */
+  .modal { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:linear-gradient(0deg, rgba(0,0,0,0.45), rgba(0,0,0,0.6)); }
+  .modal.open { display:flex }
+  .modal-card {
+    width: 92%;
+    max-width: 420px;
+    background: linear-gradient(120deg, var(--bg1), var(--bg2));
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 16px 60px rgba(2,6,23,0.8);
+    color: #eaf6fb; 
+  }
+
+  /* tiny helper */
+  .muted { color:#9bb7c4; font-size:13px }
+  .icon { width:18px;height:18px; display:inline-block }
+
+body.light {
+  --bg1: #ffffff;
+  --bg2: #f0f0f0;
+  --neon: #0077ff;
+  --glass: rgba(0,0,0,0.06);
+  color: #222;
+  background: linear-gradient(120deg, var(--bg1), var(--bg2));
+  filter: none;
+}
+body.light .frame {
+  background: linear-gradient(180deg, rgba(0,0,0,0.02), rgba(0,0,0,0.01));
+  border-color: rgba(0,0,0,0.1);
+  box-shadow: 0 18px 60px rgba(0,0,0,0.1);
+  color: #222;
+}
+body.light header {
+  background: linear-gradient(180deg, rgba(0,0,0,0.02), rgba(0,0,0,0.005));
+  color: #222;
+  backdrop-filter: none;
+}
+body.light .btn {
+  background: linear-gradient(180deg, rgba(0,0,0,0.02), rgba(0,0,0,0.01));
+  border-color: rgba(0,0,0,0.1);
+  color: #222;
+}
+body.light .btn.primary {
+  background: linear-gradient(90deg, #0077ff, #4a66c8);
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0,119,255,0.3);
+}
+body.light .bottom-nav {
+  background: linear-gradient(180deg, rgba(255,255,255,0.9), rgba(255,255,255,0.95));
+  border-top-color: rgba(0,0,0,0.1);
+  color: #222;
+}
+body.light .nav-item.active {
+  background: rgba(0,119,255,0.1);
+  box-shadow: 0 6px 18px rgba(0,119,255,0.1);
+  color: #0077ff;
+}
+
+/* Hide export and share buttons until unlock */
+#pdfBtn, #qrBtn {
+  display: none;
+}
+</style>
+</head>
+<body>
+
+<div class="bg" aria-hidden="true"></div>
+
+<div class="app" role="application">
+  <div class="frame" id="frame">
+
+    <header>
+      <div class="logo">PC</div>
+      <div>
+        <div class="title" id="headerTitle">PC Viewer</div>
+        <div class="subtitle" id="headerSub">Eng.Abdulrahman</div>
+      </div>
+      <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+        <div class="btn" id="pdfBtn" title="Export PDF" onclick="exportPDF()">📄 Export</div>
+        <div class="btn" id="qrBtn" title="QR & Share" onclick="openModal('qr')">🔗 Share</div>
+        <div id="themeToggle" title="Toggle theme" onclick="toggleTheme()">🌓</div>
+      </div>
+    </header>
+
+    <div class="pages">
+
+      <!-- LOCK -->
+      <div id="lock" class="page active">
+        <div class="glass" style="display:flex;flex-direction:column;align-items:center;gap:12px">
+          <div style="font-size:18px;font-weight:700">Enter Password</div>
+          <input id="lockInput" type="password" placeholder="Password" style="text-align:center;width:70%">
+          <div class="btn primary" onclick="unlock()">Unlock</div>
+        </div>
+      </div>
+
+      <!-- HOME PAGE -->
+      <div id="home" class="page" aria-hidden="false">
+        <div class="glass">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div style="font-size:13px; color:#9bb7c4">Serial</div>
+              <input id="pcSerial" type="text" />
+            </div>
+            <div style="width:18px"></div>
+            <div style="text-align:right">
+              <div style="font-size:13px;color:#9bb7c4">User</div>
+              <input id="pcUser" type="text" />
+            </div>
+          </div>
+
+          <div class="flip-area">
+            <div id="flip" class="flip" onclick="flipCard()">
+              <div class="face front glass">
+                Last maintenance date
+              </div>
+              <div class="face back glass" id="flipBack">
+                N/A
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="btn" onclick="goTo('maintenance')">🛠 Maintenance</div>
+            <div class="btn" onclick="goTo('network')">🌐 Network</div>
+            <div class="btn" onclick="goTo('hardware')">💻 Hardware</div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div style="font-size:13px;color:#9bb7c4">Live Metrics</div>
+            <div class="chart" aria-hidden="true">
+              <div class="bar" id="cpuBar" style="height:10%">0%</div>
+              <div class="bar" id="ramBar" style="height:10%">0%</div>
+            </div>
+            <div class="muted" style="margin-top:6px">CPU / RAM usage (simulated)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MAINTENANCE -->
+      <div id="maintenance" class="page">
+        <div class="glass">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">Maintenance</div>
+            <div class="muted">Edit & Save</div>
+          </div>
+
+          <div style="margin-top:12px">
+            <textarea id="maintenanceLog" placeholder="Write maintenance notes..."></textarea>
+            <div class="row">
+              <div class="btn primary" onclick="saveSection('maintenance')">Save</div>
+              <div class="btn" onclick="loadSection('maintenance')">Reload</div>
+              <div class="btn" onclick="toggleExpandUI('mPreview')">Preview</div>
+            </div>
+            <div id="mPreview" class="expand muted"></div>
+          </div>
+        </div>
+        <div style="height:12px"></div>
+        <div class="btn" onclick="goBack()">← Back</div>
+      </div>
+
+      <!-- NETWORK -->
+      <div id="network" class="page">
+        <div class="glass">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">Network</div>
+            <div class="muted">Edit & Save</div>
+          </div>
+          <div style="margin-top:12px">
+            <textarea id="networkLog" placeholder="Network info..."></textarea>
+            <div class="row">
+              <div class="btn primary" onclick="saveSection('network')">Save</div>
+              <div class="btn" onclick="loadSection('network')">Reload</div>
+              <div class="btn" onclick="toggleExpandUI('nPreview')">Preview</div>
+            </div>
+            <div id="nPreview" class="expand muted"></div>
+          </div>
+        </div>
+        <div style="height:12px"></div>
+        <div class="btn" onclick="goBack()">← Back</div>
+      </div>
+
+      <!-- HARDWARE -->
+      <div id="hardware" class="page">
+        <div class="glass">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">Hardware</div>
+            <div class="muted">Edit & Save</div>
+          </div>
+          <div style="margin-top:12px">
+            <textarea id="hardwareLog" placeholder="Hardware details..."></textarea>
+            <div class="row">
+              <div class="btn primary" onclick="saveSection('hardware')">Save</div>
+              <div class="btn" onclick="loadSection('hardware')">Reload</div>
+              <div class="btn" onclick="toggleExpandUI('hPreview')">Preview</div>
+            </div>
+            <div id="hPreview" class="expand muted"></div>
+          </div>
+        </div>
+        <div style="height:12px"></div>
+        <div class="btn" onclick="goBack()">← Back</div>
+      </div>
+
+    </div>
+
+    <!-- bottom nav -->
+    <div class="bottom-nav">
+      <div class="nav-item" onclick="goTo('home')" id="navHome">🏠</div>
+      <div class="nav-item" onclick="goTo('maintenance')" id="navMaint">🛠</div>
+      <div class="nav-item" onclick="goTo('network')" id="navNet">🌐</div>
+      <div class="nav-item" onclick="goTo('hardware')" id="navHard">💻</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal (QR / share / PDF options) -->
+<div id="modal" class="modal" role="dialog" aria-hidden="true">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div style="font-weight:700">Share / Export</div>
+      <div style="cursor:pointer" onclick="closeModal()">✕</div>
+    </div>
+    <div style="margin-top:12px">
+      <div class="muted">Export PDF of current PC view</div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <div class="btn primary" onclick="exportPDF()">Export PDF</div>
+        <div class="btn" onclick="downloadFullHTML()">Download HTML</div>
+      </div>
+
+      <hr style="border:none;border-top:1px solid rgba(255,255,255,0.04);margin:12px 0">
+
+      <div class="muted">Generate QR (file:/// links when opened as file)</div>
+      <div style="margin-top:8px">
+        <div id="qrBox" style="width:200px;height:200px;margin:auto"></div>
+        <div class="muted" id="qrUrl" style="word-break:break-all;margin-top:8px"></div>
+        <div style="display:flex;gap:8px;margin-top:8px;justify-content:center">
+          <div class="btn" onclick="makeQR()">Make QR</div>
+          <div class="btn" onclick="downloadQR()">Download QR</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== App State & Utilities ===================== */
+const pages = Array.from(document.querySelectorAll('.page'));
+let historyStack = [];
+const PASSWORD = '4499';
+
+// helper show/hide
+function setActive(id){
+  pages.forEach(p => p.classList.remove('active','left'));
+  const el = document.getElementById(id);
+  if(!el) return;
+  el.classList.add('active');
+  // navbar active highlight
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  try { 
+    document.getElementById('navHome').classList.toggle('active', id==='home'); 
+    document.getElementById('navMaint').classList.toggle('active', id==='maintenance'); 
+    document.getElementById('navNet').classList.toggle('active', id==='network'); 
+    document.getElementById('navHard').classList.toggle('active', id==='hardware'); 
+  } catch(e){}
+}
+function goTo(id){ const current = document.querySelector('.page.active'); if(current) historyStack.push(current.id); setActive(id) }
+function goBack(){ const last = historyStack.pop() || 'home'; setActive(last) }
+
+/* ===================== Lock / unlock ===================== */
+function unlock(){
+  const v = document.getElementById('lockInput').value;
+  if(v === PASSWORD){
+    goTo('home'); 
+    loadAll();
+    // Show export and share buttons
+    document.getElementById('pdfBtn').style.display = 'inline-flex';
+    document.getElementById('qrBtn').style.display = 'inline-flex';
+  }
+  else alert('Wrong password');
+}
+
+/* ===================== Flip card ===================== */
+function flipCard(){
+  document.getElementById('flip').classList.toggle('flipped');
+}
+
+/* Updates the flip back face with the date from maintenance log */
+function updateFlipBack() {
+  const maintenanceText = document.getElementById('maintenanceLog').value || '';
+  const firstLine = maintenanceText.split('\n')[0] || '';
+  const dateMatch = firstLine.match(/(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4})/);
+  const dateStr = dateMatch ? dateMatch[0] : 'N/A';
+  document.getElementById('flipBack').innerText = dateStr;
+}
+
+/* ===================== Expand toggles ===================== */
+function toggleExpandUI(id){
+  document.getElementById(id).classList.toggle('open');
+}
+
+/* ===================== Local Storage for PC data & sections ===================== */
+function saveField(key, val){ localStorage.setItem(key, val) }
+function getField(key){ return localStorage.getItem(key) }
+function saveSection(section){
+  const val = document.getElementById(section+'Log').value;
+  saveField('pc_sec_'+section, val);
+  alert('Saved');
+  // also update preview
+  try { document.getElementById(section.charAt(0)+'Preview').innerText = val; } catch(e){}
+  if(section === 'maintenance') updateFlipBack();
+}
+function loadSection(section){
+  const val = getField('pc_sec_'+section) || '';
+  document.getElementById(section+'Log').value = val;
+  // preview
+  try { document.getElementById(section.charAt(0)+'Preview').innerText = val; } catch(e){}
+}
+
+/* Save serial / user */
+document.getElementById('pcSerial').addEventListener('change', (e)=> saveField('pc_serial', e.target.value));
+document.getElementById('pcUser').addEventListener('change', (e)=> saveField('pc_user', e.target.value));
+
+function loadAll(){
+  document.getElementById('pcSerial').value = getField('pc_serial') || 'PC-UNIPLAST-0001';
+  document.getElementById('pcUser').value = getField('pc_user') || 'Default User';
+  loadSection('maintenance'); 
+  loadSection('network'); 
+  loadSection('hardware');
+  updateFlipBack();
+}
+
+/* ===================== Charts (animated) - simulated data ===================== */
+function animateCharts(){
+  // simulate CPU/RAM usage (0..100)
+  const cpu = Math.round(20 + Math.random()*65);
+  const ram = Math.round(18 + Math.random()*70);
+  const cpuBar = document.getElementById('cpuBar');
+  const ramBar = document.getElementById('ramBar');
+  cpuBar.style.height = cpu + '%';
+  cpuBar.innerText = cpu + '%';
+  ramBar.style.height = ram + '%';
+  ramBar.innerText = ram + '%';
+}
+// animate every 2.2s
+setInterval(animateCharts, 2200);
+animateCharts();
+
+/* ===================== Theme toggle ===================== */
+function toggleTheme() {
+  if(document.body.classList.contains('light')){
+    document.body.classList.remove('light');
+  } else {
+    document.body.classList.add('light');
+  }
+}
+
+/* ===================== Modal (QR / export) ===================== */
+function openModal(kind){
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('modal').setAttribute('aria-hidden','false');
+  // prepare QR url display
+  const url = computeDeepLink();
+  document.getElementById('qrUrl').innerText = url;
+}
+function closeModal(){ document.getElementById('modal').classList.remove('open'); document.getElementById('modal').setAttribute('aria-hidden','true'); }
+
+/* Build a deep link (file:/// when launched as file) */
+function computeDeepLink(){
+  // base href without hash
+  const base = location.href.split('#')[0];
+  // include serial as identifier in hash
+  const serial = (document.getElementById('pcSerial').value || 'pc').replaceAll(' ','_');
+  return base + '#pc=' + encodeURIComponent(serial);
+}
+
+/* Make QR inside modal (requires qrcodejs) */
+function makeQR(){
+  const box = document.getElementById('qrBox');
+  box.innerHTML = '';
+  const url = computeDeepLink();
+  new QRCode(box, { text: url, width:200, height:200 });
+}
+
+/* Download QR as PNG (canvas fallback) */
+function downloadQR(){
+  const canvas = document.querySelector('#qrBox canvas');
+  if(!canvas){ alert('Generate QR first'); return; }
+  const data = canvas.toDataURL('image/png');
+  const a = document.createElement('a'); a.href = data; a.download = (document.getElementById('pcSerial').value||'pc') + '_qr.png'; a.click();
+}
+
+/* ===================== Export PDF (jsPDF) ===================== */
+async function exportPDF(){
+  try {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({unit:'pt', format:'a4'});
+    const title = (document.getElementById('pcSerial').value || 'PC');
+    doc.setFontSize(18); doc.text(title, 40, 60);
+    doc.setFontSize(12);
+    doc.text('User: ' + (document.getElementById('pcUser').value||''), 40, 90);
+    doc.text('--- Maintenance ---', 40, 120);
+    const m = (document.getElementById('maintenanceLog').value || '');
+    doc.text(truncatePdfText(m, 80), 40, 140);
+    doc.text('--- Network ---', 40, 260);
+    const n = (document.getElementById('networkLog').value || '');
+    doc.text(truncatePdfText(n, 80), 40, 280);
+    doc.text('--- Hardware ---', 40, 400);
+    const h = (document.getElementById('hardwareLog').value || '');
+    doc.text(truncatePdfText(h, 80), 40, 420);
+    doc.save(title + '.pdf');
+  } catch(e){
+    alert('PDF export failed: ' + e.message);
+  }
+}
+function truncatePdfText(text, wrapLen){
+  // simple manual wrap
+  const lines = [];
+  const words = text.split(/\s+/);
+  let cur = '';
+  for(const w of words){
+    if((cur + ' ' + w).trim().length > wrapLen){
+      lines.push(cur.trim());
+      cur = w;
+    } else cur += ' ' + w;
+  }
+  if(cur) lines.push(cur.trim());
+  return lines.join('\n');
+}
+
+/* ===================== Download full HTML (export current as standalone file) ===================== */
+function downloadFullHTML(){
+  // get current HTML and trigger download (basic)
+  const html = document.documentElement.outerHTML;
+  const blob = new Blob([html], {type:'text/html'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = (document.getElementById('pcSerial').value || 'pc') + '.html';
+  a.click();
+}
+
+/* ===================== Load saved values at start ===================== */
+function loadStart(){
+  document.getElementById('pcSerial').value = localStorage.getItem('pc_serial') || 'PC-UNIPLAST-0001';
+  document.getElementById('pcUser').value   = localStorage.getItem('pc_user') || 'Default User';
+  document.getElementById('maintenanceLog').value = localStorage.getItem('pc_sec_maintenance') || 'No notes';
+  document.getElementById('networkLog').value = localStorage.getItem('pc_sec_network') || 'No network info';
+  document.getElementById('hardwareLog').value = localStorage.getItem('pc_sec_hardware') || 'No hardware info';
+  // set previews
+  document.getElementById('mPreview').innerText = document.getElementById('maintenanceLog').value;
+  document.getElementById('nPreview').innerText = document.getElementById('networkLog').value;
+  document.getElementById('hPreview').innerText = document.getElementById('hardwareLog').value;
+
+  updateFlipBack();
+}
+// save serial and user on change
+document.getElementById('pcSerial').addEventListener('change',(e)=> localStorage.setItem('pc_serial', e.target.value));
+document.getElementById('pcUser').addEventListener('change',(e)=> localStorage.setItem('pc_user', e.target.value));
+
+/* ===================== Swipe gesture (improved) ===================== */
+let touchStartX = 0, touchStartY = 0;
+document.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY; }, {passive:true});
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  if(Math.abs(dx) > 80 && Math.abs(dy) < 80){
+    if(dx < 0) { /* swipe left → go next (if any) */ try { goTo('maintenance'); } catch(e){} }
+    else { goBack(); }
+  }
+}, {passive:true});
+
+/* ===================== Init ===================== */
+window.addEventListener('load', () => {
+  loadStart();
+  // open modal initial state closed
+  document.getElementById('modal').classList.remove('open');
+  // start chart animations
+  setTimeout(animateStart, 200);
+});
+
+function animateStart(){
+  // small initial bounce of bars
+  animateCharts(); setInterval(animateCharts, 2200);
+}
+</script>
+</body>
+</html>
